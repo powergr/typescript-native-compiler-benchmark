@@ -1,0 +1,53 @@
+# NOT YET RUN OR VALIDATED. This project isn't a git repository yet (no CI to test
+# this against), so this workflow is a starting point based on reading the code, not
+# something that's actually been exercised on Windows/Ubuntu/macOS. Treat it as a
+# draft to adjust once you push this to GitHub - especially the macOS/Linux paths in
+# scripts/run-one.js, which are unverified (see README's cross-platform notes).
+#
+# This intentionally does NOT run the full benchmark (that's ~45-90 minutes and
+# machine-dependent by design - see README's "Is this an honest review?"). It's a
+# smoke test: do the generators, downloader, and runner work at all on each OS,
+# without crashing, for one small + one real-world fixture at --runs=1.
+
+name: Benchmark smoke test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  smoke-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Generate synthetic fixtures
+        run: npm run generate
+
+      - name: Download + set up one real-world fixture
+        run: |
+          node generators/download-real-world.js
+          node generators/setup-real-world.js
+
+      - name: Run a small + one real-world fixture, single pass, all 3 TS versions
+        run: node runner.js --only=01-small-basic-types,21-real-typescript-compiler --runs=1 --json-only
+
+      - name: Upload results.json
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.os }}
+          path: results/results.json

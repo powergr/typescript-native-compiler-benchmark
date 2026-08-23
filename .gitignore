@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Downloaded real-world source staging (regenerate with: npm run download:real-world)
+.real-world-src/
+
+# Generated test fixtures (regenerate with: npm run generate && npm run generate:real-world)
+tests/
+
+# Compiler output written during benchmark runs
+**/dist/
+**/*.tsbuildinfo
+
+# Benchmark scratch/working files (keep only results.json + results.md as the tracked deliverable)
+results/*.log
+results/calibration-pass*.log
+results/summary*.json
+results/report-data*.json
+
+# Diagnostics captures (large, regenerate with: npm run diagnostics)
+results/diagnostics/
+
+# Logs
+npm-debug.log*
+*.log
+
+# Editor / OS
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Env
+.env

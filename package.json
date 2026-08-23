@@ -1,0 +1,26 @@
+{
+  "name": "typescript-speed-comparison",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Benchmark suite comparing TypeScript 5.8.3, 6.0.3 (classic tsc), and 7.0.2 (native Go-ported tsc) compile performance",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "generate": "node generators/generate-all.js",
+    "download:real-world": "node generators/download-real-world.js",
+    "generate:real-world": "node generators/setup-real-world.js",
+    "setup": "npm install && npm run download:real-world && npm run generate && npm run generate:real-world",
+    "bench": "node runner.js",
+    "bench:quick": "node runner.js --runs=1",
+    "bench:dry-run": "node runner.js --dry-run",
+    "diagnostics": "node scripts/capture-diagnostics.js",
+    "clean": "node scripts/clean.js"
+  },
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "typescript-5": "npm:typescript@5.8.3",
+    "typescript-6": "npm:typescript@^6.0.3",
+    "typescript-7": "npm:typescript@7.0.2"
+  }
+}
