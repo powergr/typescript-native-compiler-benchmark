@@ -1,9 +1,3 @@
-# NOT YET RUN OR VALIDATED. This project isn't a git repository yet (no CI to test
-# this against), so this workflow is a starting point based on reading the code, not
-# something that's actually been exercised on Windows/Ubuntu/macOS. Treat it as a
-# draft to adjust once you push this to GitHub - especially the macOS/Linux paths in
-# scripts/run-one.js, which are unverified (see README's cross-platform notes).
-#
 # This intentionally does NOT run the full benchmark (that's ~45-90 minutes and
 # machine-dependent by design - see README's "Is this an honest review?"). It's a
 # smoke test: do the generators, downloader, and runner work at all on each OS,
