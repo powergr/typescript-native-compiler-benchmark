@@ -36,7 +36,7 @@ jobs:
           node generators/download-real-world.js
           node generators/setup-real-world.js
 
-      - name: Run a small + one real-world fixture, single pass, all 3 TS versions
+      - name: Run a small + one real-world fixture, single pass, all 4 TS versions
         run: node runner.js --only=01-small-basic-types,21-real-typescript-compiler --runs=1 --json-only
 
       - name: Upload results.json

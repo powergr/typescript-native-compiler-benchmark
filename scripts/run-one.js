@@ -7,7 +7,7 @@
 // Usage: node run-one.js <exe> <argsJson> <workdir>
 // Emits one line of JSON to stdout: {"elapsedMs":..,"peakMemoryBytes":..,"exitCode":..,"stderrTail":"..","stdoutTail":".."}
 
-const { spawn, execFileSync } = require("child_process");
+const { spawn, execFile, execFileSync } = require("child_process");
 const fs = require("fs");
 
 const [, , exe, argsJson, workdir] = process.argv;
@@ -23,20 +23,25 @@ const POLL_MS = 40;
 // transient read failure). All poll repeatedly and track the max, since none of these
 // three OSes expose a single "peak RSS so far" syscall we can call from Node directly. ---
 
+// Asynchronous on purpose. A tasklist call takes ~120ms, and a synchronous one blocks the
+// event loop for all of it: the child's "close" event can't fire, so short runs get timed
+// at the speed of tasklist instead of the compiler's, and its output pipes aren't drained.
 function readMemoryKB_windows(pid) {
-  try {
-    const out = execFileSync("tasklist", ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"], {
-      encoding: "utf8",
-      windowsHide: true,
-    });
-    const fields = out.match(/"([^"]*)"/g);
-    if (!fields || fields.length < 5) return null;
-    const memStr = fields[4].replace(/"/g, "").replace(/,/g, "").replace(/\s*K\s*$/i, "");
-    const kb = parseInt(memStr, 10);
-    return Number.isFinite(kb) ? kb : null;
-  } catch {
-    return null;
-  }
+  return new Promise((resolve) => {
+    execFile(
+      "tasklist",
+      ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"],
+      { encoding: "utf8", windowsHide: true },
+      (err, out) => {
+        if (err) return resolve(null);
+        const fields = out.match(/"([^"]*)"/g);
+        if (!fields || fields.length < 5) return resolve(null);
+        const memStr = fields[4].replace(/"/g, "").replace(/,/g, "").replace(/\s*K\s*$/i, "");
+        const kb = parseInt(memStr, 10);
+        resolve(Number.isFinite(kb) ? kb : null);
+      }
+    );
+  });
 }
 
 function readMemoryKB_linux(pid) {
@@ -81,19 +86,23 @@ child.stdout.on("data", (d) => (stdout += d));
 child.stderr.on("data", (d) => (stderr += d));
 
 let peakKB = 0;
-const pollTimer = setInterval(() => {
-  const kb = readMemoryKB(child.pid);
-  if (kb !== null && kb > peakKB) peakKB = kb;
-}, POLL_MS);
-// Catch the first sample immediately too, in case the process is very short-lived.
-{
-  const kb = readMemoryKB(child.pid);
-  if (kb !== null && kb > peakKB) peakKB = kb;
+let pending = null; // one sample in flight at a time
+function sample() {
+  if (pending) return;
+  pending = Promise.resolve(readMemoryKB(child.pid)).then((kb) => {
+    if (kb !== null && kb > peakKB) peakKB = kb;
+    pending = null;
+  });
 }
+const pollTimer = setInterval(sample, POLL_MS);
+// Catch the first sample immediately too, in case the process is very short-lived.
+sample();
 
-child.on("close", (exitCode) => {
-  clearInterval(pollTimer);
+child.on("close", async (exitCode) => {
+  // Stop the clock first, then let the last memory sample finish.
   const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6;
+  clearInterval(pollTimer);
+  await pending;
   const result = {
     elapsedMs,
     peakMemoryBytes: peakKB * 1024,

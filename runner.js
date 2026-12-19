@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Orchestrates the TypeScript 5.8.3 vs 6.0.3 vs 7.0.2 compile-speed benchmark.
+// Orchestrates the TypeScript 5.8.3 vs 6.0.3 vs 7.0.2 vs 7.1.2 compile-speed benchmark.
 // For every test under tests/, for every configured TS version, runs the compiler
 // `--runs` times (default 3) via scripts/run-one.js, which measures wall-clock time
 // and peak memory of the child tsc process (pure Node.js + `tasklist`, no PowerShell;
@@ -14,20 +14,24 @@ const ROOT = __dirname;
 const TESTS_DIR = path.join(ROOT, "tests");
 const RESULTS_DIR = path.join(ROOT, "results");
 
-// ts5.8.3 runs via `node <bin/tsc>`. ts7.0.2's own bin/tsc is a thin Node.js dispatcher that
+// ts5.8.3 runs via `node <bin/tsc>`. The 7.x releases ship a bin/tsc that is a thin Node.js dispatcher and
 // execFileSync's a separate native (Go-compiled) binary to do the real work: spawning it that
 // way means our process-memory tracker (which follows only the direct child) would measure the
-// ~40MB dispatcher instead of the native compiler. So for ts7.0.2 we invoke the native exe
+// ~40MB dispatcher instead of the native compiler. So for 7.x we invoke the native exe
 // directly, bypassing the dispatcher, to get a real timing *and* memory reading.
+// Two 7.x releases are installed side by side, so npm nests one platform package under its
+// alias. Look there first, then in the shared top-level slot.
+function nativeExe(alias) {
+  const bin = "@typescript/typescript-win32-x64/lib/tsc.exe";
+  const nested = `node_modules/${alias}/node_modules/${bin}`;
+  return fs.existsSync(path.join(__dirname, nested)) ? nested : `node_modules/${bin}`;
+}
+
 const VERSIONS = [
   { id: "ts5.8.3", label: "TypeScript 5.8.3", exe: "node", tscArg: "node_modules/typescript-5/bin/tsc" },
   { id: "ts6.0.3", label: "TypeScript 6.0.3", exe: "node", tscArg: "node_modules/typescript-6/bin/tsc" },
-  {
-    id: "ts7.0.2",
-    label: "TypeScript 7.0.2 (native)",
-    exe: "node_modules/@typescript/typescript-win32-x64/lib/tsc.exe",
-    tscArg: null,
-  },
+  { id: "ts7.0.2", label: "TypeScript 7.0.2 (native)", exe: nativeExe("typescript-7"), tscArg: null },
+  { id: "ts7.1.2", label: "TypeScript 7.1.2 (native)", exe: nativeExe("typescript-7-1"), tscArg: null },
 ];
 
 function parseArgs() {
@@ -144,7 +148,7 @@ function stats(nums) {
 // devDependency types, workspace-only packages, etc.), so they're expected to report
 // real type errors without that being a benchmark failure: the compiler still ran to
 // completion and the timing/memory reading is valid. Classic tsc (5.8.3/6.0.3) exits 2
-// for "compiled with diagnostics"; the native tsc7.0.2 uses exit 1 for the same case.
+// for "compiled with diagnostics"; native 7.0.2 uses exit 1 for the same case, and 7.1.2 uses 2.
 // A crash, timeout, or spawn error (handled separately via r.error) is the only real failure.
 function isAcceptableRun(r, meta) {
   if (r.error) return false;
@@ -157,7 +161,8 @@ function fmtMs(ms) {
   return (ms / 1000).toFixed(2) + "s";
 }
 function fmtMb(bytes) {
-  return (bytes / 1024 / 1024).toFixed(1) + " MB";
+  // 0 means the process exited before the first tasklist sample came back.
+  return bytes ? (bytes / 1024 / 1024).toFixed(1) + " MB" : "not sampled";
 }
 
 // One-time diagnostic check (not part of the per-run measurement loop): warns if

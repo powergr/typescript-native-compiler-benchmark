@@ -1,102 +1,71 @@
-# TypeScript Compiler Speed Benchmark: 5.8.3 vs 6.0.3 vs 7.0.2
+# TypeScript Compiler Speed Benchmark: 5.8.3 vs 6.0.3 vs 7.0.2 vs 7.1.2
 
-A from-scratch benchmark comparing compile time and peak memory across three TypeScript
+A from-scratch benchmark comparing compile time and peak memory across four TypeScript
 releases:
 
 - **5.8.3**: classic compiler, TypeScript-written, runs on Node/V8
-- **6.0.3**: classic compiler, TypeScript-written, runs on Node/V8 (incremental release)
-- **7.0.2**: the new **native** compiler, ported to Go, ships as a platform-specific binary
+- **6.0.3**: the last classic release, runs on Node/V8
+- **7.0.2**: the first **native** compiler, ported to Go, ships as a platform-specific binary
+- **7.1.2**: the following native release
 
 26 fixtures, 5 timed runs each, cold builds only (no incremental caching). 8 small
-sanity-check fixtures, 12 heavy synthetic stress fixtures each tuned to land near ~30s
-on 5.8.3, 2 "mega" synthetic capstone fixtures tuned to land near ~60s on 5.8.3, and 4
-"real-world" fixtures that type-check genuine, unmodified open-source codebases (not
-synthetic code): three libraries plus one application-shaped codebase (Excalidraw,
-a real React/TSX component tree).
+sanity-check fixtures, 12 heavy synthetic stress fixtures, 2 "mega" synthetic capstone
+fixtures, and 4 "real-world" fixtures that type-check genuine, unmodified open-source
+codebases: TypeScript's compiler, RxJS, Zod, TypeORM, date-fns and Excalidraw.
 
 ### Environment
 
-Every number in this README was measured on one machine:
+All four versions were measured in one run on 19 December 2026:
 
 | | |
 |---|---|
 | CPU | 13th Gen Intel Core i7-13620H |
 | RAM | 15.7 GB |
 | Disk | SSD |
-| OS | Windows 11 Home, build 26200 |
-| Node.js | v24.15.0 |
+| OS | Windows 11 Home, build 26300 |
+| Node.js | v24.22.0 |
 
 This is the single biggest caveat on everything below: see
-[Is this an honest review?](#is-this-an-honest-review) for what that does and doesn't
-mean for trusting these numbers on different hardware or OSes.
+[Is this an honest review?](#is-this-an-honest-review).
 
 ## TL;DR
 
-| | 6.0.3 vs 5.8.3 | 7.0.2 vs 5.8.3 | 7.0.2 vs 6.0.3 |
-|---|---|---|---|
-| **All 26 tests** (geomean) | 1.17x | **3.68x** | 3.14x |
-| Small fixtures only | 1.48x | 3.31x | 2.23x |
-| Heavy + mega synthetic fixtures only | 1.06x | 3.37x | 3.18x |
-| Real-world fixtures only | 1.02x | **6.13x** | 6.00x |
+These are geometric mean speedups, and higher is faster.
 
-(Numbers above are median-of-5 runs from the current 26-fixture dataset, collected
-with the folder excluded from Windows Defender and the PowerShell-free measurement
-tooling: see [Methodology](#methodology) and [Statistical notes](#statistical-notes).
-Earlier runs of this project with fewer fixtures, 3 runs, mean-based reporting, or
-without the Defender exclusion produced different, generally noisier, numbers; only
-the current dataset in `results/results.json` is current.)
+| | 6.0.3 vs 5.8.3 | 7.0.2 vs 5.8.3 | 7.1.2 vs 5.8.3 | 7.1.2 vs 7.0.2 |
+|---|---|---|---|---|
+| **All 26 tests** | 1.15x | 5.40x | **5.77x** | 1.07x |
+| Small fixtures | 1.50x | 7.18x | 7.67x | 1.07x |
+| Heavy + mega synthetic | 1.03x | 4.20x | 4.06x | 0.97x |
+| Real-world | 0.98x | 7.37x | **11.13x** | 1.51x |
 
-TypeScript 7's native compiler is a real, substantial improvement: but *how much*
-faster depends heavily on what you feed it. See [Reading the numbers honestly](#reading-the-numbers-honestly)
-below before quoting any single multiplier.
+- On real-world code, 7.1.2 averages above 10x. Three of the four fixtures clear it.
+- Peak memory on the 18 large fixtures: 7.0.2 used 0.83x of 5.8.3, and 7.1.2 used 0.56x.
+- **One regression:** fixture 15, a 500,000-member union, takes 46.09s on 7.1.2 against 4.38s
+  on 7.0.2.
+- The August 2026 run of this project reported 3.68x for 7.0.2. Read
+  [Why the numbers moved](#why-the-numbers-moved) before comparing.
+
+The August three-version results are kept in
+[`results/results-3way-2026-08-20.md`](results/results-3way-2026-08-20.md).
 
 ## About Microsoft's "8-12x, ~10x average" claim
 
-Microsoft's public messaging around the native TypeScript compiler has cited roughly
-**8x to 12x faster compiles, ~10x on average**. Treat that the way you'd treat any
-vendor-published performance number with no shared raw data or reproducible
-methodology: as marketing until proven otherwise. Every number in this README comes
-with the fixture that produced it, the raw per-run timings in
-[`results/results.json`](results/results.json), and the exact commands to reproduce it
-yourself below.
+Microsoft has cited roughly **8x to 12x faster compiles** for the native compiler. This
+project checks that with fixtures anyone can run, raw per-run timings in
+[`results/results.json`](results/results.json), and the commands below.
 
-What this benchmark actually found:
+- **Real-world fixtures:** 7.0.2 averages 7.37x and 7.1.2 averages 11.13x.
+- **Heavy and mega synthetic fixtures:** both land near 4x, well short of the claim.
+- **Small fixtures:** above 7x, but that is mostly Node/V8 startup cost.
 
-- On the **real-world fixtures**: the closest analog to "check out a real project and
-  run `tsc`": the geomean speedup is **6.13x**, with a best case of **7.93x**
-  (TypeScript's own compiler source). Below Microsoft's claimed range, but not by an
-  order of magnitude, and it's the category where their claim comes closest to holding.
-- On the **14 heavy + mega synthetic fixtures**: adversarial, type-checker-stressing
-  patterns (deep generics, huge unions, mapped-type chains, plus two ~60s multi-pattern
-  capstone fixtures): the geomean speedup is **3.37x**, with every single fixture
-  showing *some* speedup (worst case 1.74x, on the single-huge-file fixture: still a
-  real win, just a modest one). Native's advantage is real everywhere we tested, but
-  nowhere near "8-12x" on the fixtures that stress the type checker itself hardest.
-- Small fixtures show a **3.31x** multiplier that's mostly **Node/V8 process startup
-  cost**, not type-checking: launching a native binary is just inherently cheaper than
-  launching Node and initializing V8, independent of how little code there is to check.
-- Two fixtures (`17-heavy-jsx-large`, `18-heavy-import-graph`) *initially* looked
-  roughly even or even slower on native in an earlier run of this benchmark: turned out
-  to be a measurement artifact from Windows Defender scanning newly-written files during
-  emit-heavy compiles, not a real compiler characteristic. Excluding this project's
-  folder from Defender resolved it cleanly: both fixtures are now unambiguously faster
-  on native (4.01x and 2.65x) with much tighter run-to-run variance. See
-  [Reading the numbers honestly](#reading-the-numbers-honestly) and
-  [Methodology](#methodology).
-
-So: is "~10x average" true? For some workloads, yes, plausibly (real-world code came
-close). For others: nearly a third of this project's own heavy/mega-fixture suite
-lands under 3x: no. Native was faster on literally every one of the 26 fixtures in
-the current dataset (worst case 1.74x), so "10x" isn't wrong in direction, just
-optimistic as a universal number. The honest answer is "it depends heavily on what
-you compile," which is exactly the kind of nuance a single headline multiplier
-erases.
+So "~10x" is a fair description of real code on 7.1.2, and optimistic as a universal number.
 
 ## How to run
 
 ### Prerequisites
 
-- Node.js >= 20 (tested on v24.15.0)
+- Node.js >= 20 (tested on v24.22.0)
 - A bash-compatible shell (e.g. Git Bash / the VS Code integrated terminal on
   Windows). Everything runs as plain `node ...` commands: no PowerShell required for
   the benchmark itself (see the one narrow exception in [Methodology](#methodology)).
@@ -117,22 +86,22 @@ erases.
 
 ```bash
 npm run setup   # installs deps, downloads + extracts real-world source, generates all fixtures
-npm run bench   # runs the full suite: 26 fixtures x 3 versions x 5 runs (~60-90 min)
+npm run bench   # runs the full suite: 26 fixtures x 4 versions x 5 runs (~100 min)
 ```
 
 `npm run setup` runs the four steps below (install, download, generate synthetic,
 generate real-world) in sequence. The rest of this section explains each one
 individually, for when you only want to redo part of it.
 
-### 1. Install the three TypeScript versions
+### 1. Install the four TypeScript versions
 
 ```bash
 npm install
 ```
 
-This installs `typescript@5.8.3`, `typescript@6.0.3`, and `typescript@7.0.2` as
-separate aliased packages (`typescript-5`, `typescript-6`, `typescript-7` in
-`node_modules/`), plus `@types/node`.
+This installs `typescript@5.8.3`, `typescript@6.0.3`, `typescript@7.0.2`, and
+`typescript@7.1.2` as separate aliased packages (`typescript-5`, `typescript-6`,
+`typescript-7`, `typescript-7-1` in `node_modules/`), plus `@types/node`.
 
 ### 2. Generate the 22 synthetic fixtures
 
@@ -172,7 +141,7 @@ fixture's `tsconfig.json`.
 npm run bench
 ```
 
-Runs `runner.js` with defaults: all fixtures, all 3 TypeScript versions, **5 runs
+Runs `runner.js` with defaults: all fixtures, all 4 TypeScript versions, **5 runs
 each** (up from 3 in an earlier version of this project: see
 [Statistical notes](#statistical-notes)), 240s timeout per run. Results are written
 incrementally (after each fixture) to [`results/results.json`](results/results.json)
@@ -185,7 +154,7 @@ Useful flags:
 ```bash
 node runner.js --only=heavy              # substring-match test folder names
 node runner.js --only=21-real            # just one real-world fixture
-node runner.js --versions=5.8.3,7.0.2    # skip 6.0.3
+node runner.js --versions=5.8.3,7.0.2    # just 5.8.3 and 7.0.2
 node runner.js --runs=1                  # quick single-pass sanity check
 node runner.js --timeout=300             # per-run timeout in seconds (default 240)
 node runner.js --dry-run                 # print the planned test/version/run matrix and exit
@@ -193,8 +162,8 @@ node runner.js --json-only               # skip writing results.md, for downstre
 node runner.js --regenerate-report       # rebuild results.md from the existing results.json, no re-run
 ```
 
-A full default run (26 fixtures × 3 versions × 5 runs, including the ~30s heavy and
-~60s mega fixtures on classic tsc) takes roughly **60-90 minutes**. `npm run
+A full default run (26 fixtures × 4 versions × 5 runs) took about **100 minutes** on the
+machine above. `npm run
 bench:quick` runs everything once instead of 5 times, for a faster (but noisier)
 sanity check. `npm run bench:dry-run` just prints the planned matrix without running
 anything.
@@ -286,195 +255,112 @@ made in response:
 
 ## Full results
 
-All times are the **median** of 5 runs (see [Statistical notes](#statistical-notes)
-above); memory is the average peak working set across those runs. The first two
-speedup columns are `5.8.3 time / other version's time`: >1x means faster than
-5.8.3. The third is `6.0.3 time / 7.0.2 time`, isolating native's improvement over
-the newer classic release specifically, not just over the older baseline. "CV" is
-the highest run-to-run coefficient of variation across the three versions for that
-fixture.
+Times are the **median** of 5 runs. Memory is the **highest** peak working set across those
+runs, and "n/a" means the process exited before a sample landed. "CV" is the worst
+run-to-run coefficient of variation across the four versions, with ⚠ above 15%.
 
-| Test | Kind | 5.8.3 | 6.0.3 | 7.0.2 (native) | 5.8.3 mem | 6.0.3 mem | 7.0.2 mem | 6.0.3 vs 5.8.3 | 7.0.2 vs 5.8.3 | 7.0.2 vs 6.0.3 | CV |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 01 basic-types | small | 0.44s | 0.29s | 0.14s | 180 MB | 117 MB | 0 MB † | 1.49x | 3.10x | 2.08x | 5% |
-| 02 many-files | small | 0.48s | 0.34s | 0.14s | 185 MB | 119 MB | 50 MB | 1.42x | 3.38x | 2.39x | 2% |
-| 03 generics | small | 0.43s | 0.28s | 0.14s | 189 MB | 125 MB | 5 MB † | 1.53x | 3.10x | 2.03x | 7% |
-| 04 discriminated-union | small | 0.48s | 0.28s | 0.14s | 188 MB | 126 MB | 0 MB † | 1.70x | 3.44x | 2.02x | 7% |
-| 05 jsx-components | small | 0.49s | 0.34s | 0.14s | 215 MB | 127 MB | 51 MB | 1.44x | 3.44x | 2.39x | 6% |
-| 06 declaration-emit | small | 0.48s | 0.34s | 0.13s | 197 MB | 127 MB | 47 MB | 1.40x | 3.58x | 2.56x | 2% |
-| 07 conditional-types | small | 0.42s | 0.28s | 0.14s | 182 MB | 118 MB | 0 MB † | 1.50x | 3.05x | 2.04x | 6% |
-| 08 strict-null-checks | small | 0.48s | 0.34s | 0.14s | 186 MB | 126 MB | 25 MB † | 1.42x | 3.39x | 2.39x | 3% |
-| 09 many-files (22k) | heavy | 22.92s | 22.37s | 8.11s | 5971 MB | 5979 MB | 5587 MB | 1.02x | 2.83x | 2.76x | 9% |
-| 10 single-huge-file (600k blocks) | heavy | 26.05s | 20.80s | 14.93s | 6041 MB | 6028 MB | 4830 MB | 1.25x | 1.74x | 1.39x | 7% |
-| 11 deep-generics | heavy | 23.93s | 24.17s | 6.60s | 5359 MB | 5443 MB | 4327 MB | 0.99x | 3.62x | 3.66x | 10% |
-| 12 conditional-recursion | heavy | 44.18s | 41.22s | 9.67s | 1680 MB | 1536 MB | 1774 MB | 1.07x | 4.57x | 4.26x | 4% |
-| 13 mapped-types | heavy | 20.70s | 15.52s | 8.51s | 7283 MB | 7301 MB | 7173 MB | 1.33x | 2.43x | 1.82x | ⚠ 15% |
-| 14 template-literals | heavy | 27.24s | 26.33s | 9.33s | 5715 MB | 5681 MB | 5372 MB | 1.03x | 2.92x | 2.82x | 7% |
-| 15 discriminated-union-huge (500k) | heavy | 9.26s | 9.09s | 3.83s | 3938 MB | 3893 MB | 2833 MB | 1.02x | 2.42x | 2.37x | 6% |
-| 16 declaration-emit (87k APIs) | heavy | 22.93s | 25.48s | 4.72s | 3552 MB | 3625 MB | 3482 MB | 0.90x | **4.86x** | **5.40x** | ⚠ 34% |
-| 17 jsx-large (6.75k components) | heavy | 7.14s | 6.96s | 1.78s | 942 MB | 896 MB | 575 MB | 1.03x | 4.01x | 3.91x | ⚠ 15% |
-| 18 import-graph (7.4k files) | heavy | 5.76s | 5.29s | 2.18s | 816 MB | 766 MB | 519 MB | 1.09x | 2.65x | 2.43x | ⚠ 20% |
-| 19 function-overloads | heavy | 31.04s | 29.34s | 3.87s | 6001 MB | 5961 MB | 4624 MB | 1.06x | **8.01x** | **7.57x** | 7% |
-| 20 project-references (`tsc -b`) | heavy | 10.49s | 9.56s | 3.31s | 713 MB | 575 MB | 271 MB | 1.10x | 3.17x | 2.88x | 8% |
-| 21 TypeScript compiler (real) | real-world | 13.56s | 14.91s | 1.71s | 1029 MB | 1039 MB | 792 MB | 0.91x | **7.93x** | **8.71x** | 8% |
-| 22 RxJS + Zod (real) | real-world | 9.13s | 9.00s | 1.44s | 1013 MB | 1031 MB | 915 MB | 1.01x | 6.34x | 6.25x | 6% |
-| 23 TypeORM + date-fns (real) | real-world | 14.83s | 13.30s | 2.71s | 993 MB | 1011 MB | 763 MB | 1.11x | 5.47x | 4.90x | 7% |
-| 24 mega: files + recursion (~60s) | mega | 53.86s | 53.74s | 14.87s | 5058 MB | 5038 MB | 6228 MB | 1.00x | 3.62x | 3.61x | 4% |
-| 25 mega: decl-emit + imports (~60s) | mega | 32.71s | 31.52s | 8.77s | 3284 MB | 3268 MB | 3940 MB | 1.04x | 3.73x | 3.60x | 3% |
-| 26 Excalidraw (real, app-shaped) | real-world | 6.14s | 5.80s | 1.20s | 638 MB | 597 MB | 464 MB | 1.06x | 5.13x | 4.85x | 3% |
-
-† 7.0.2's memory reading for this fixture hit a real sampling gap: on very short-lived
-processes (~140ms, mostly the small fixtures), polling `tasklist` can take long enough
-that the process has already exited before any sample lands, undercounting peak
-memory (down to a reported 0 MB in the worst cases). Doesn't affect fixtures that run
-for more than ~1s: see [Methodology](#methodology).
-
-This is a full rerun with the folder excluded from Windows Defender, the
-PowerShell-free measurement tooling, 5 runs instead of 3, and median instead of mean
-(see [Methodology](#methodology) and [Statistical notes](#statistical-notes)): every
-fixture now shows a real speedup on 7.0.2 (worst case 1.74x), unlike an earlier run of
-this project where two I/O-heavy fixtures looked roughly even or slower on native.
-Three fixtures (13, 17, 18) and one badly (16, 34% CV: one 6.0.3 run took 44.68s
-against a typical ~22-25s) show high variance even with the Defender exclusion and new
-tooling; read those rows' numbers as noisier than the rest, not as precise.
+| Test | Kind | 5.8.3 | 6.0.3 | 7.0.2 | 7.1.2 | 5.8.3 mem | 6.0.3 mem | 7.0.2 mem | 7.1.2 mem | 7.0.2 vs 5.8.3 | 7.1.2 vs 5.8.3 | 7.1.2 vs 7.0.2 | CV |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 01-small-basic-types | small | 0.42s | 0.27s | 0.06s | 0.05s | 182 MB | 121 MB | n/a | n/a | 7.32x | 7.72x | 1.05x | 8% |
+| 02-small-many-files | small | 0.45s | 0.31s | 0.07s | 0.07s | 193 MB | 120 MB | n/a | n/a | 6.19x | 6.86x | 1.11x | 3% |
+| 03-small-generics | small | 0.42s | 0.28s | 0.06s | 0.05s | 180 MB | 121 MB | n/a | n/a | 7.33x | 7.88x | 1.08x | 3% |
+| 04-small-discriminated-union | small | 0.42s | 0.28s | 0.06s | 0.05s | 179 MB | 128 MB | n/a | n/a | 7.48x | 7.98x | 1.07x | 2% |
+| 05-small-jsx-components | small | 0.48s | 0.33s | 0.07s | 0.06s | 225 MB | 154 MB | n/a | n/a | 7.30x | 7.84x | 1.07x | 2% |
+| 06-small-declaration-emit | small | 0.47s | 0.33s | 0.06s | 0.06s | 204 MB | 138 MB | n/a | n/a | 7.52x | 7.91x | 1.05x | 2% |
+| 07-small-conditional-types | small | 0.40s | 0.25s | 0.06s | 0.05s | 192 MB | 122 MB | n/a | n/a | 7.07x | 7.68x | 1.09x | 2% |
+| 08-small-strict-null-checks | small | 0.44s | 0.30s | 0.06s | 0.06s | 193 MB | 132 MB | n/a | n/a | 7.37x | 7.59x | 1.03x | 5% |
+| 09-heavy-many-files | heavy | 34.13s | 34.48s | 10.32s | 8.18s | 5939 MB | 5688 MB | 5871 MB | 3851 MB | 3.31x | 4.17x | 1.26x | 9% |
+| 10-heavy-single-huge-file | heavy | 42.74s | 33.84s | 13.38s | 11.03s | 5904 MB | 5867 MB | 4831 MB | 3720 MB | 3.19x | 3.87x | 1.21x | ⚠ 23% |
+| 11-heavy-deep-generics | heavy | 25.09s | 25.04s | 4.96s | 3.56s | 5394 MB | 5506 MB | 4533 MB | 3080 MB | 5.06x | 7.05x | 1.39x | 4% |
+| 12-heavy-conditional-recursion | heavy | 44.33s | 45.34s | 8.17s | 8.18s | 1762 MB | 1562 MB | 1789 MB | 701 MB | 5.43x | 5.42x | 1.00x | 6% |
+| 13-heavy-mapped-types | heavy | 22.74s | 21.58s | 9.98s | 6.48s | 7292 MB | 7310 MB | 7453 MB | 6161 MB | 2.28x | 3.51x | 1.54x | 6% |
+| 14-heavy-template-literals | heavy | 28.71s | 29.72s | 10.22s | 7.20s | 5719 MB | 5675 MB | 5505 MB | 4928 MB | 2.81x | 3.98x | 1.42x | 4% |
+| 15-heavy-discriminated-union-huge | heavy | 12.57s | 12.33s | 4.38s | 46.09s | 3944 MB | 3899 MB | 2883 MB | 2356 MB | 2.87x | 0.27x | 0.10x | 3% |
+| 16-heavy-declaration-emit | heavy | 34.14s | 31.80s | 3.96s | 3.80s | 3604 MB | 3724 MB | 3621 MB | 2614 MB | 8.61x | 8.97x | 1.04x | 4% |
+| 17-heavy-jsx-large | heavy | 8.39s | 8.08s | 1.89s | 1.84s | 938 MB | 894 MB | 578 MB | 461 MB | 4.43x | 4.56x | 1.03x | 10% |
+| 18-heavy-import-graph | heavy | 7.72s | 6.84s | 2.11s | 2.03s | 807 MB | 775 MB | 557 MB | 441 MB | 3.66x | 3.81x | 1.04x | 10% |
+| 19-heavy-function-overloads | heavy | 30.73s | 28.86s | 3.88s | 3.06s | 6035 MB | 5966 MB | 4624 MB | 3475 MB | 7.93x | 10.05x | 1.27x | 3% |
+| 20-heavy-project-references | heavy | 10.15s | 9.57s | 3.29s | 3.32s | 743 MB | 577 MB | 307 MB | 251 MB | 3.08x | 3.06x | 0.99x | 9% |
+| 21-real-typescript-compiler | real-world | 13.09s | 12.05s | 1.71s | 1.18s | 1030 MB | 1044 MB | 788 MB | 518 MB | 7.67x | 11.08x | 1.45x | 10% |
+| 22-real-reactive-and-validation | real-world | 8.09s | 10.26s | 1.64s | 0.88s | 1025 MB | 1041 MB | 930 MB | 455 MB | 4.95x | 9.21x | 1.86x | 15% |
+| 23-real-backend-and-utilities | real-world | 13.83s | 13.50s | 1.67s | 1.20s | 1002 MB | 1035 MB | 785 MB | 499 MB | 8.28x | 11.52x | 1.39x | 7% |
+| 24-mega-files-and-recursion | heavy | 65.26s | 81.79s | 15.87s | 15.34s | 5060 MB | 5036 MB | 6313 MB | 2996 MB | 4.11x | 4.25x | 1.03x | 11% |
+| 25-mega-declemit-and-imports | heavy | 51.00s | 48.24s | 7.24s | 7.43s | 3462 MB | 3534 MB | 4012 MB | 2822 MB | 7.04x | 6.86x | 0.97x | 8% |
+| 26-real-application-excalidraw | real-world | 8.20s | 7.80s | 0.88s | 0.63s | 641 MB | 601 MB | 465 MB | 267 MB | 9.37x | 13.05x | 1.39x | 9% |
 
 ## Reading the numbers honestly
 
-- **Small-fixture speedups are mostly process-startup cost**, not type-checking.
-  Launching Node.js and initializing V8 costs more than launching a native binary,
-  regardless of how little code there is to check. That gap shrinks (and sometimes
-  inverts) as fixtures get heavier.
-- **TypeScript 6.0.3 is a modest, incremental release**: still the classic V8-based
-  checker, so its speedup over 5.8.3 is small (~1.2x overall) and on several heavy
-  fixtures it's actually marginally *slower* (within normal run-to-run noise for a
-  same-architecture point release).
-- **Memory is not uniformly lower on 7.0.2.** On several fixtures it used about as much
-  or noticeably more RAM than the classic compilers (e.g. fixture 24: 6228 MB on 7.0.2
-  vs 5058 MB on 5.8.3: native used ~23% *more* memory there while still finishing
-  ~3.6x faster). The native compiler's clear win in this benchmark is speed, not memory
-  footprint.
-- **Real-world code checks far faster per line than synthetic stress fixtures.** Even
-  combining six real open-source projects across the 4 real-world fixtures (TypeScript's
-  compiler, RxJS, Zod, TypeORM, date-fns, Excalidraw), they finish in single-digit-to-teens
-  of seconds under 5.8.3: nowhere near the 1-2 minutes that would've required either
-  much larger real codebases (multi-GB downloads) or synthetic padding. Real code just
-  doesn't hit the same adversarial type-checker paths that the synthetic heavy
-  fixtures are specifically designed to trigger.
-- **Fixtures 17 and 18 looked roughly even or slower on native at first: they
-  weren't; the measurement tooling was the problem.** Across two earlier full-suite
-  runs (PowerShell-based timing, Defender scanning the project folder in real time),
-  fixture 17 (JSX) showed 7.0.2 at 0.62x (slower!) with huge run-to-run variance
-  (17.5-44.5s), and fixture 18 (import graph) hovered near 1.0x. A targeted
-  investigation (`--extendedDiagnostics`, isolating checking from emit, re-running the
-  exact benchmark sequence standalone) found the real cause: both fixtures' runtime is
-  dominated by writing thousands of small output files, not type-checking: fixture
-  17's actual check time was 1.64s (5.8.3) vs. 0.12s (7.0.2), i.e. native was genuinely
-  ~14x faster at the real work, with emit disabled entirely it was a clean 6.3x faster.
-  Windows Defender's real-time protection was almost certainly scanning each
-  newly-written file and adding unpredictable per-file overhead. After excluding this
-  project's folder from Defender and switching the measurement tooling to pure Node.js
-  (no PowerShell: see [Methodology](#methodology)), both fixtures dropped by roughly
-  3-4x in absolute time for *every* compiler and now show native cleanly ahead (4.01x
-  and 2.65x): though both still carry a ⚠ CV flag (15% and 20%) in the current
-  5-run data, so "cleanly ahead" doesn't mean "perfectly stable." The earlier "roughly
-  even / slower" reading was measurement noise, not a real compiler characteristic;
-  fixed the record here rather than leaving a wrong conclusion standing. This is also
-  why the current full results table looks meaningfully different from an earlier
-  23-fixture run of
-  this same project: the fixtures didn't change, the environment did.
-- **7.0.2's memory reading is sometimes 0 MB on the fastest small fixtures** (marked †
-  in the results table): a real limitation of the polling-based sampler, not a claim
-  that native uses zero memory. On a process that only lives ~140ms, `tasklist` itself
-  can take long enough to execute that the process has already exited before any
-  sample lands. This only affects small fixtures (which finish in ~0.14s); every
-  fixture that runs for more than about a second gets multiple samples and a real
-  reading, so it doesn't touch the heavy/mega/real-world numbers or the main timing
-  findings: but it's a genuine gap in the tooling, not something to paper over.
-  Surfaced by increasing the run count from 3 to 5, which made the gap show up more
-  consistently across runs than before.
+### Fixture 15: the union regression in 7.1.2
+
+With `--noEmit`, check time went from 2.89s (7.0.2) to 39.17s (7.1.2). Generated unions of
+the same shape show the gap growing with size (single runs, check time only):
+
+| Union members | 7.0.2 | 7.1.2 |
+|---|---|---|
+| 50,000 | 0.38s | 0.58s |
+| 100,000 | 0.58s | 1.83s |
+| 200,000 | 2.26s | 6.70s |
+| 400,000 | 5.93s | 26.00s |
+
+The cause is not known.
+
+### Same work in both native versions
+
+Synthetic fixtures report zero errors on 7.0.2 and 7.1.2. Real-world fixtures report identical
+error counts (187, 1063, 6416, 1506). One Excalidraw error changed from TS2589 to TS5114.
+Planted type mistakes in copies of fixtures 12, 13 and 24 were caught by both.
+
+### Why the numbers moved
+
+| 7.0.2 vs 5.8.3 | August 2026 | December 2026 |
+|---|---|---|
+| All 26 | 3.68x | 5.40x |
+| Small | 3.31x | 7.18x |
+| Heavy + mega | 3.37x | 4.20x |
+| Real-world | 6.13x | 7.37x |
+
+- **A bug in the timer.** The Windows memory reader called `tasklist` synchronously, about 120ms per
+  call, which blocked Node. Fast runs could not be timed below that. Small native fixtures read
+  about 0.14s in August and about 0.06s now. The reader is asynchronous now.
+- **The classic compiler ran slower on several heavy fixtures.** On heavy and mega, 5.8.3 took
+  1.22x as long as in August, while 7.0.2 averaged about the same. Fixture 10 took 26s in
+  August, 42s in this run and 34s in a later single rerun. The cause is not known. Node and
+  Windows were both updated in between.
+- **Cross-check:** dividing August's 5.8.3 times by today's native times gives 4.91x (7.0.2)
+  and 5.24x (7.1.2), or 7.25x and 10.95x on real-world code.
+
+Compare versions within one run, not across runs.
+
+### Other things to keep in mind
+
+- **Small-fixture speedups are mostly process startup**, not type-checking.
+- **Emit-heavy fixtures need an antivirus exclusion.** Without one, Windows Defender scanning
+  new output files added large, compiler-independent delays.
+- **Exit codes now differ.** With type errors, 7.0.2 exited 1 and 7.1.2 exits 2.
 
 ## Is this an honest review?
 
-Mostly yes, with real limits worth naming rather than glossing over.
+Mostly yes, with real limits.
 
 **What earns it some trust:**
 
-- Every number here comes with the raw per-run data
-  ([`results/results.json`](results/results.json)), the exact fixture that produced
-  it, and the exact commands to reproduce it: not just a headline multiplier.
-- Three real bugs were caught and corrected *in public*, in this file, rather than
-  quietly fixed and forgotten: an early native-memory-measurement bug that watched the
-  wrong process, a `baseUrl`/`paths` config trap that made two versions silently skip
-  most of the real work on one fixture (producing a bogus ~60x "speedup"), and a
-  Windows Defender-driven measurement artifact that made native look slower or
-  roughly-even on two fixtures where it's actually 3.2-3.8x faster. A benchmark that
-  never finds anything wrong with itself is more suspicious than one that does and
-  says so.
-- It doesn't only run patterns favorable to one outcome. Adversarial type-checker
-  fixtures (generics, unions, mapped types) show a much smaller native advantage
-  (2-6x) than real-world code (5.4-8.9x) or raw file-parsing volume (up to 9.4x): the
-  results actively complicate a simple "native is N times faster" story instead of
-  flattening it into one.
-- It includes real, unmodified open-source code (TypeScript's own compiler, RxJS,
-  Zod, TypeORM, date-fns, Excalidraw), not only synthetic code the author wrote: and
-  when external review pointed out the real-world sample was all libraries, an
-  application-shaped fixture (Excalidraw, a real React/TSX component tree) was added
-  rather than left as a known gap.
+- Raw per-run data, the fixtures and the commands are all here.
+- Five bugs in this project's own setup were found and are described here: a memory reading
+  taken from the launcher instead of the native binary, a `baseUrl` trap that produced a bogus
+  ~60x, a Defender measurement artifact, a faulty check for the Defender exclusion, and the
+  timer bug above.
+- The stress fixtures show a *smaller* native advantage than real code, and one shows a
+  regression. The suite does not only produce flattering results.
 
 **What limits how far to trust it:**
 
-- **One machine, one OS, still.** Every number is from the single Windows box
-  described in [Environment](#environment). The measurement tooling now has Linux/macOS
-  code paths (`scripts/run-one.js`, `generators/download-real-world.js`) and there's a
-  draft CI workflow (`.github/workflows/`) to eventually run this on Ubuntu and macOS,
-  but neither has actually been exercised on non-Windows hardware yet, and this project
-  isn't a git repository (so the CI workflow has never run at all). Cross-platform
-  *tooling* existing is not the same as cross-platform *results* existing. The
-  *direction* of these findings (native is faster, memory is roughly at parity, gains
-  vary a lot by workload) is probably robust across platforms; the *precise
-  multipliers* are not guaranteed to hold on Linux CI runners, Apple Silicon, or
-  different hardware.
-- **A snapshot of actively-developed software.** TypeScript 7's native compiler is
-  new. 7.0.2 specifically was tested; later point releases may perform differently,
-  including on the exact fixtures (17, 18) that turned out to be sensitive to file-I/O
-  conditions.
-- **No incremental or watch-mode builds.** Every single run here is a cold full
-  build: `dist/` and `.tsbuildinfo` deleted before each run, by design, to keep
-  comparisons apples-to-apples. But most real developer workflows lean heavily on
-  incremental compilation and `tsserver` (the language service behind editor
-  responsiveness), and this benchmark says nothing about either. If your actual pain
-  point is editor lag or incremental rebuild time, this data doesn't speak to it.
-- **Four real-world codebases, chosen by the author.** Adding Excalidraw (an
-  application, not a library) made the sample less library-skewed, but it's still a
-  small, non-random sample of four: a convenience sample, not a representative one. A
-  large app with a very different shape (deep DI-heavy NestJS backend, Angular,
-  a large monorepo with many small internal packages) might show a different picture.
-- **5 runs per fixture per compiler** (raised from 3 - see
-  [Statistical notes](#statistical-notes)). Better than 3, still not enough for
-  rigorous statistical confidence. The mega-fixture calibration notes above show
-  single-run measurements on this machine can vary 70-95s for what should be one
-  number - the median-of-5 figures in the results table are more trustworthy, and even
-  those carry real sampling error, which is why the CV column exists rather than
-  presenting a bare number.
-- **The adversarial patterns reflect one person's intuition about what stresses a type
-  checker**, not an exhaustive or externally-validated catalog of hard TypeScript. Real
-  pathological code in the wild might stress the checker in ways these 14 heavy/mega
-  fixtures don't happen to cover.
-- **Cross-platform support is implemented but unverified.** `scripts/run-one.js` has
-  Linux and macOS memory-sampling code paths, and `generators/download-real-world.js`
-  uses only Node's built-in `https` + `tar` (no curl dependency), but every number in
-  this README was still measured on the one Windows machine described in
-  [Environment](#environment) above. If you run this on Linux or macOS, the *tooling*
-  should work: whether the *results* look similar is an open question this project
-  hasn't answered yet.
-
-**Verdict:** trust the *shape* of the finding: native TypeScript 7 is a real,
-substantial, workload-dependent improvement, with real-world code benefiting more than
-adversarial type-checking stress tests, and memory roughly at parity rather than
-uniformly better: much more than any single multiplier extracted from this table,
-including "3.68x" itself. That's true of Microsoft's "~10x" claim too: with no shared
-methodology or raw data on their side, this benchmark can't confirm or refute it, only
-report what a different, transparent methodology found under different conditions.
+- **One machine, one OS.** Linux and macOS code paths exist but have not been verified on real
+  hardware. The same machine also behaved differently in August and December.
+- **Only cold builds count.** Nothing here measures incremental builds, watch mode or editor
+  responsiveness.
+- **Four real-world fixtures**, chosen by the author. That is a convenience sample.
+- **5 runs per fixture** is a modest sample. Fixture 10 is noisy on both native versions.
+- **The stress patterns reflect one person's idea** of what strains a type checker.
 
 ## Methodology
 
@@ -511,7 +397,7 @@ report what a different, transparent methodology found under different condition
   dependency's own types), so real type errors from missing dependency types are
   expected there and don't invalidate the timing: the compiler still runs to
   completion either way. `runner.js` treats a real-world fixture that completes with
-  diagnostics (classic tsc exit code 2, native tsc7 exit code 1) as a valid, successful
+  diagnostics (classic tsc exit code 2, 7.0.2 exit code 1, 7.1.2 exit code 2) as a valid, successful
   timing run: only a crash, hang, or timeout counts as a real failure.
 
 ### Real-world fixture notes
@@ -530,8 +416,8 @@ report what a different, transparent methodology found under different condition
   `paths` in the fixture's `tsconfig.json`. **`baseUrl` is not used**: it's deprecated
   in TS 6 and removed in TS 7, and using it (even with the `ignoreDeprecations` escape
   hatch TS 6 suggests, which TS 5.8.3 doesn't even recognize as a valid option) silently
-  breaks path resolution differently across all three versions. `./`-prefixed relative
-  `paths` values with no `baseUrl` work identically across 5.8.3/6.0.3/7.0.2.
+  breaks path resolution differently across the three versions tested at the time. `./`-prefixed relative
+  `paths` values with no `baseUrl` work identically across 5.8.3/6.0.3/7.0.2/7.1.2.
 - **TypeORM + date-fns**: any third-party import we haven't installed (test runners,
   optional DB drivers, CLI tooling like `yargs`) resolves through a
   `declare module "*" { const value: any; export = value; }` ambient shim rather than
@@ -556,7 +442,7 @@ what changing the size should do. A follow-up standalone rerun at the same (redu
 size came back at 70.2s: a third data point in a 70-95s band for what should be one
 fixed size. That's normal-for-this-machine run-to-run variance, not a real effect of
 the size change: the same kind of noise documented above, just below the threshold
-where it seemed worth a full second investigation. The results table's median-of-5
+where it seemed worth a full second investigation. The August results table's median-of-5
 figures for fixture 24 (53.86s / 53.74s / 14.87s) are what actually matters: notably
 still ~20-30% lower than any of the single-run calibration samples above, which is
 itself a useful illustration of why single-run timing checks aren't reliable enough to

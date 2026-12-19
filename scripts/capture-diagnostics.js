@@ -22,6 +22,7 @@ const VERSIONS = [
   { id: "ts5.8.3", exe: "node", tscArg: "node_modules/typescript-5/bin/tsc" },
   { id: "ts6.0.3", exe: "node", tscArg: "node_modules/typescript-6/bin/tsc" },
   { id: "ts7.0.2", exe: "node_modules/@typescript/typescript-win32-x64/lib/tsc.exe", tscArg: null },
+  { id: "ts7.1.2", exe: "node_modules/typescript-7-1/node_modules/@typescript/typescript-win32-x64/lib/tsc.exe", tscArg: null },
 ];
 
 const RUN_ENV = { ...process.env, NODE_OPTIONS: "--max-old-space-size=7168" };

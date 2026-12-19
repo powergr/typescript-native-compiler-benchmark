@@ -2,7 +2,7 @@
   "name": "typescript-speed-comparison",
   "version": "1.0.0",
   "private": true,
-  "description": "Benchmark suite comparing TypeScript 5.8.3, 6.0.3 (classic tsc), and 7.0.2 (native Go-ported tsc) compile performance",
+  "description": "Benchmark suite comparing TypeScript 5.8.3, 6.0.3 (classic tsc), 7.0.2 and 7.1.2 (native Go-ported tsc) compile performance",
   "engines": {
     "node": ">=20"
   },
@@ -21,6 +21,7 @@
     "@types/node": "^26.2.0",
     "typescript-5": "npm:typescript@5.8.3",
     "typescript-6": "npm:typescript@^6.0.3",
-    "typescript-7": "npm:typescript@7.0.2"
+    "typescript-7": "npm:typescript@7.0.2",
+    "typescript-7-1": "npm:typescript@7.1.2"
   }
 }
