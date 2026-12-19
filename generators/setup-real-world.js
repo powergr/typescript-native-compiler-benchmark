@@ -173,7 +173,7 @@ function setupReactiveAndValidation() {
     label: "Real world: RxJS + Zod (reactive & schema-validation libraries)",
     category: "real-world",
     kind: "real-world",
-    source: "https://github.com/ReactiveX/rxjs (tag 7.8.2, src) + https://github.com/colinhacks/zod (main, packages/zod/src)",
+    source: "https://github.com/ReactiveX/rxjs (tag 7.8.2, src) + https://github.com/colinhacks/zod (commit 870433f, packages/zod/src)",
   });
 }
 
@@ -225,7 +225,7 @@ function setupBackendAndUtilities() {
     label: "Real world: TypeORM (src + test suite) + date-fns (backend/ORM & utility libraries)",
     category: "real-world",
     kind: "real-world",
-    source: "https://github.com/typeorm/typeorm (master, src + test) + https://github.com/date-fns/date-fns (main, pkgs/core/src)",
+    source: "https://github.com/typeorm/typeorm (commit df07bf1, src + test) + https://github.com/date-fns/date-fns (commit a0a3922, pkgs/core/src)",
   });
 }
 
@@ -298,7 +298,7 @@ function setupApplicationShaped() {
     label: "Real world: Excalidraw (application-shaped React/TSX component tree)",
     category: "real-world",
     kind: "real-world",
-    source: "https://github.com/excalidraw/excalidraw (master, packages/{common,element,math,utils,laser-pointer,fractional-indexing,excalidraw})",
+    source: "https://github.com/excalidraw/excalidraw (commit e160ff7, packages/{common,element,math,utils,laser-pointer,fractional-indexing,excalidraw})",
   });
 }
 

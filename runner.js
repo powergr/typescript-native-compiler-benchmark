@@ -22,7 +22,8 @@ const RESULTS_DIR = path.join(ROOT, "results");
 // Two 7.x releases are installed side by side, so npm nests one platform package under its
 // alias. Look there first, then in the shared top-level slot.
 function nativeExe(alias) {
-  const bin = "@typescript/typescript-win32-x64/lib/tsc.exe";
+  const ext = process.platform === "win32" ? ".exe" : "";
+  const bin = `@typescript/typescript-${process.platform}-${process.arch}/lib/tsc${ext}`;
   const nested = `node_modules/${alias}/node_modules/${bin}`;
   return fs.existsSync(path.join(__dirname, nested)) ? nested : `node_modules/${bin}`;
 }
@@ -243,6 +244,7 @@ function main() {
 
   const results = [];
   const startAll = Date.now();
+  let failedRuns = 0;
 
   for (const testName of testNames) {
     const testDir = path.join(TESTS_DIR, testName);
@@ -262,6 +264,7 @@ function main() {
         if (r.error) {
           console.log(`ERROR: ${r.error}`);
           runsData.push({ error: r.error });
+          failedRuns++;
           continue;
         }
         if (!isAcceptableRun(r, meta)) {
@@ -269,6 +272,7 @@ function main() {
           console.log(`    stderr: ${(r.stderrTail || "").slice(0, 400)}`);
           console.log(`    stdout: ${(r.stdoutTail || "").slice(0, 400)}`);
           runsData.push(r);
+          failedRuns++;
           continue;
         }
         const note = r.exitCode === 0 ? "" : ` (completed with type errors, exit ${r.exitCode}: expected for real-world fixtures)`;
@@ -293,6 +297,12 @@ function main() {
       ? `Results written to results/results.json`
       : `Results written to results/results.json and results/results.md`
   );
+
+  // Without this the process exits 0 even when a compiler never started, and CI shows green.
+  if (failedRuns > 0) {
+    console.log(`${failedRuns} run(s) failed, see above.`);
+    process.exitCode = 1;
+  }
 }
 
 // A CV above this is worth a second look before trusting the number - flagged with ⚠

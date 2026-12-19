@@ -128,7 +128,8 @@ npm run generate:real-world
 
 The downloader is idempotent (skips archives already present; pass `--force` to
 redownload) and fetches TypeScript's own compiler source (tag v5.8.3), RxJS (7.8.2),
-Zod, TypeORM, date-fns, and Excalidraw. `npm run generate:real-world` then runs
+Zod, TypeORM, date-fns, and Excalidraw. The last four are pinned to the commits of
+20 August 2026, so everyone times the same code. `npm run generate:real-world` then runs
 `generators/setup-real-world.js`, which copies the relevant `src/` (and `test/`)
 subfolders out of each archive into `tests/21-*` through `tests/23-*` and `tests/26-*`,
 adds a handful of small ambient-type shims (see
@@ -386,8 +387,8 @@ Mostly yes, with real limits.
 - TypeScript 7's own `bin/tsc` is a thin Node.js dispatcher that `execFileSync`s a
   separate native (Go-compiled) binary. Measuring that dispatcher process would only
   show ~40MB of Node.js overhead, not the real compiler: this benchmark invokes the
-  platform's native `tsc.exe` directly (`node_modules/@typescript/typescript-win32-x64/lib/tsc.exe`
-  on Windows) instead, so both time and memory reflect the actual compiler.
+  platform's native binary directly (for example
+  `node_modules/@typescript/typescript-win32-x64/lib/tsc.exe` on Windows) instead, so both time and memory reflect the actual compiler.
 - Classic tsc's V8 heap limit was raised to 7168MB (`NODE_OPTIONS=--max-old-space-size=7168`)
   for the heaviest fixtures, which otherwise crashed with out-of-memory errors before
   completing. This doesn't help 5.8.3/6.0.3's speed: it only lets them finish instead

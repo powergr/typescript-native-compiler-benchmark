@@ -15,13 +15,17 @@ const { execFileSync } = require("child_process");
 const ROOT = path.join(__dirname, "..");
 const STAGING = path.join(ROOT, ".real-world-src");
 
+// Every source is pinned to a tag or an exact commit, never a branch. A branch can change
+// its layout at any time (TypeORM moved to a monorepo and src/ disappeared), and new code
+// would also change what gets timed. The commits are the ones behind the published results.
+// The dirName values keep the old branch names because setup-real-world.js refers to them.
 const ARCHIVES = [
   { name: "typescript", url: "https://codeload.github.com/microsoft/TypeScript/tar.gz/refs/tags/v5.8.3", dirName: "TypeScript-5.8.3" },
   { name: "rxjs", url: "https://codeload.github.com/ReactiveX/rxjs/tar.gz/refs/tags/7.8.2", dirName: "rxjs-7.8.2" },
-  { name: "typeorm", url: "https://codeload.github.com/typeorm/typeorm/tar.gz/refs/heads/master", dirName: "typeorm-master" },
-  { name: "zod", url: "https://codeload.github.com/colinhacks/zod/tar.gz/refs/heads/main", dirName: "zod-main" },
-  { name: "date-fns", url: "https://codeload.github.com/date-fns/date-fns/tar.gz/refs/heads/main", dirName: "date-fns-main" },
-  { name: "excalidraw", url: "https://codeload.github.com/excalidraw/excalidraw/tar.gz/refs/heads/master", dirName: "excalidraw-master" },
+  { name: "typeorm", url: "https://codeload.github.com/typeorm/typeorm/tar.gz/df07bf1ef46f62f72077699fe4cd2c03b2f666e4", dirName: "typeorm-master" },
+  { name: "zod", url: "https://codeload.github.com/colinhacks/zod/tar.gz/870433f3a835c3c89f95cfdd5699470cab69c6d9", dirName: "zod-main" },
+  { name: "date-fns", url: "https://codeload.github.com/date-fns/date-fns/tar.gz/a0a39220522ed1228445792c768ed887709aea5f", dirName: "date-fns-main" },
+  { name: "excalidraw", url: "https://codeload.github.com/excalidraw/excalidraw/tar.gz/e160ff7ba0641fba729c528482de5277ffb19c58", dirName: "excalidraw-master" },
 ];
 
 function download(url, destPath) {
@@ -56,9 +60,11 @@ function extract(archiveName, dirName, cwd) {
   // now needs to become a directory (or vice versa) - tar's --overwrite doesn't cover
   // that type mismatch. Simplest reliable fix: always start from a clean slate.
   fs.rmSync(path.join(cwd, dirName), { recursive: true, force: true });
-  // Pass a relative filename, not an absolute path: Windows tar misparses a leading
+  fs.mkdirSync(path.join(cwd, dirName));
+  // Pass relative paths, not absolute ones: Windows tar misparses a leading
   // "C:\..." drive letter as an SSH-style "host:path" remote archive spec.
-  execFileSync("tar", ["-xzf", archiveName, ...TAR_EXCLUDES], { cwd, stdio: "inherit" });
+  // The archive's top folder is named after the tag or commit, so drop it.
+  execFileSync("tar", ["-xzf", archiveName, "-C", dirName, "--strip-components=1", ...TAR_EXCLUDES], { cwd, stdio: "inherit" });
 }
 
 async function main() {
