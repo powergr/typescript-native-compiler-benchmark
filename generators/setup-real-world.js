@@ -143,6 +143,7 @@ function setupReactiveAndValidation() {
           lib: ["ESNext", "DOM"],
           module: "NodeNext",
           moduleResolution: "NodeNext",
+          types: [], // TS 5.8 would otherwise load @types/node, which TS 6+ does not
           esModuleInterop: true,
           strict: true,
           skipLibCheck: true,
@@ -262,6 +263,7 @@ function setupApplicationShaped() {
           module: "ESNext",
           moduleResolution: "bundler",
           jsx: "react-jsx",
+          types: [], // TS 5.8 would otherwise load @types/node, which TS 6+ does not
           strict: true,
           skipLibCheck: true,
           allowSyntheticDefaultImports: true,

@@ -44,4 +44,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: results-${{ matrix.os }}
-          path: results/results.json
+          path: results/results-partial.json

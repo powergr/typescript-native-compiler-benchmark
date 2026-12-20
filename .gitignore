@@ -16,6 +16,7 @@ results/*.log
 results/calibration-pass*.log
 results/summary*.json
 results/report-data*.json
+results/results-partial.*
 
 # Diagnostics captures (large, regenerate with: npm run diagnostics)
 results/diagnostics/

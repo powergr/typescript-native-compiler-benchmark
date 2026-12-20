@@ -9,25 +9,15 @@
 const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
+const { nativeExe } = require("./scripts/native-exe");
 
 const ROOT = __dirname;
 const TESTS_DIR = path.join(ROOT, "tests");
 const RESULTS_DIR = path.join(ROOT, "results");
+const DEFAULT_RUNS = 5;
 
-// ts5.8.3 runs via `node <bin/tsc>`. The 7.x releases ship a bin/tsc that is a thin Node.js dispatcher and
-// execFileSync's a separate native (Go-compiled) binary to do the real work: spawning it that
-// way means our process-memory tracker (which follows only the direct child) would measure the
-// ~40MB dispatcher instead of the native compiler. So for 7.x we invoke the native exe
-// directly, bypassing the dispatcher, to get a real timing *and* memory reading.
-// Two 7.x releases are installed side by side, so npm nests one platform package under its
-// alias. Look there first, then in the shared top-level slot.
-function nativeExe(alias) {
-  const ext = process.platform === "win32" ? ".exe" : "";
-  const bin = `@typescript/typescript-${process.platform}-${process.arch}/lib/tsc${ext}`;
-  const nested = `node_modules/${alias}/node_modules/${bin}`;
-  return fs.existsSync(path.join(__dirname, nested)) ? nested : `node_modules/${bin}`;
-}
-
+// The classic releases run via `node <bin/tsc>`. The 7.x releases are invoked as native
+// binaries, bypassing their Node.js dispatcher: see scripts/native-exe.js.
 const VERSIONS = [
   { id: "ts5.8.3", label: "TypeScript 5.8.3", exe: "node", tscArg: "node_modules/typescript-5/bin/tsc" },
   { id: "ts6.0.3", label: "TypeScript 6.0.3", exe: "node", tscArg: "node_modules/typescript-6/bin/tsc" },
@@ -36,7 +26,7 @@ const VERSIONS = [
 ];
 
 function parseArgs() {
-  const args = { runs: 5, only: null, versions: null, timeoutSeconds: 240, dryRun: false, jsonOnly: false, regenerateReport: false };
+  const args = { runs: DEFAULT_RUNS, only: null, versions: null, timeoutSeconds: 240, dryRun: false, jsonOnly: false, regenerateReport: false };
   for (const a of process.argv.slice(2)) {
     if (a.startsWith("--runs=")) args.runs = parseInt(a.slice(7), 10);
     else if (a.startsWith("--only=")) args.only = a.slice(7).split(",");
@@ -150,11 +140,15 @@ function stats(nums) {
 // real type errors without that being a benchmark failure: the compiler still ran to
 // completion and the timing/memory reading is valid. Classic tsc (5.8.3/6.0.3) exits 2
 // for "compiled with diagnostics"; native 7.0.2 uses exit 1 for the same case, and 7.1.2 uses 2.
-// A crash, timeout, or spawn error (handled separately via r.error) is the only real failure.
+// A crash also exits 1 or 2 (a Go panic exits 2), so the exit code alone is not enough: the
+// run must have printed diagnostics and no panic. Results saved before run-one.js recorded
+// those two fields have neither, so only an explicit failure rejects a run.
 function isAcceptableRun(r, meta) {
   if (r.error) return false;
   if (r.exitCode === 0) return true;
-  if (meta.kind === "real-world" && (r.exitCode === 1 || r.exitCode === 2)) return true;
+  if (meta.kind === "real-world" && (r.exitCode === 1 || r.exitCode === 2)) {
+    return r.crashed !== true && r.hasDiagnostics !== false;
+  }
   return false;
 }
 
@@ -242,6 +236,10 @@ function main() {
 
   fs.mkdirSync(RESULTS_DIR, { recursive: true });
 
+  // A filtered or shortened run must not replace the published results.
+  const partial = Boolean(args.only || args.versions) || args.runs < DEFAULT_RUNS;
+  const outName = partial ? "results-partial" : "results";
+
   const results = [];
   const startAll = Date.now();
   let failedRuns = 0;
@@ -287,15 +285,15 @@ function main() {
     results.push(testResult);
 
     // Save incrementally so partial progress isn't lost on a long run.
-    fs.writeFileSync(path.join(RESULTS_DIR, "results.json"), JSON.stringify(results, null, 2));
-    if (!args.jsonOnly) writeMarkdownReport(results, versions);
+    fs.writeFileSync(path.join(RESULTS_DIR, `${outName}.json`), JSON.stringify(results, null, 2));
+    if (!args.jsonOnly) writeMarkdownReport(results, versions, `${outName}.md`);
   }
 
   console.log(`\nTotal wall time: ${fmtMs(Date.now() - startAll)}`);
   console.log(
     args.jsonOnly
-      ? `Results written to results/results.json`
-      : `Results written to results/results.json and results/results.md`
+      ? `Results written to results/${outName}.json`
+      : `Results written to results/${outName}.json and results/${outName}.md`
   );
 
   // Without this the process exits 0 even when a compiler never started, and CI shows green.
@@ -309,7 +307,7 @@ function main() {
 // in the report rather than hidden or auto-filtered (see README's stance on this).
 const CV_WARN_THRESHOLD = 0.15;
 
-function writeMarkdownReport(results, versions) {
+function writeMarkdownReport(results, versions, fileName = "results.md") {
   const baseline = versions[0]; // ts5.8.3: every "vs baseline" speedup column is relative to this
   const others = versions.slice(1);
 
@@ -376,7 +374,7 @@ function writeMarkdownReport(results, versions) {
     );
   }
 
-  fs.writeFileSync(path.join(RESULTS_DIR, "results.md"), lines.join("\n") + "\n");
+  fs.writeFileSync(path.join(RESULTS_DIR, fileName), lines.join("\n") + "\n");
 }
 
 main();

@@ -36,7 +36,8 @@ function readMemoryKB_windows(pid) {
         if (err) return resolve(null);
         const fields = out.match(/"([^"]*)"/g);
         if (!fields || fields.length < 5) return resolve(null);
-        const memStr = fields[4].replace(/"/g, "").replace(/,/g, "").replace(/\s*K\s*$/i, "");
+        // Keep digits only: the thousands separator depends on the Windows locale.
+        const memStr = fields[4].replace(/\D/g, "");
         const kb = parseInt(memStr, 10);
         resolve(Number.isFinite(kb) ? kb : null);
       }
@@ -107,6 +108,9 @@ child.on("close", async (exitCode) => {
     elapsedMs,
     peakMemoryBytes: peakKB * 1024,
     exitCode: exitCode === null ? -1 : exitCode,
+    // Checked on the full output, since a panic's first line rarely survives the tail.
+    hasDiagnostics: /error TS\d+/.test(stdout),
+    crashed: /^(panic:|fatal error:)/m.test(stderr),
     stderrTail: tail(stderr, 15),
     stdoutTail: tail(stdout, 15),
   };

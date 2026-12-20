@@ -56,11 +56,11 @@ const SIZES = {
   heavyUnionVariants: 500000, // target: ~30s (379.8 MB/s)
   heavyUnionExtraProps: 6,
 
-  heavyDeclEmitApiCount: 87000, // target: ~30s (136.8 MB/s - emit-bound, not check-bound; see JSX/import-graph caveat in README)
+  heavyDeclEmitApiCount: 87000, // target: ~30s (136.8 MB/s - emit-bound, not check-bound)
 
   heavyJsxComponents: 6750, // target: ~30s, but this fixture's time is ~95% file-emit I/O, not
-  // JSX checking (confirmed via --extendedDiagnostics) - see README's "Reading the numbers honestly"
-  // before using this one's raw numbers as a "JSX type-checking speed" proxy.
+  // JSX checking (confirmed via --extendedDiagnostics), so don't use this one's raw numbers
+  // as a "JSX type-checking speed" proxy.
 
   heavyImportGraphFiles: 7400, // target: ~30s (23.7 MB/s - the cheapest pattern in the suite besides project-references)
   heavyImportGraphFanout: 6,
@@ -76,7 +76,7 @@ const SIZES = {
   // declaration-emit, import-graph all cost well under 200MB/s of compile time);
   // the type-checker-stress patterns (generics/unions/mapped-types) cost 380-530MB/s,
   // so a 60s version of any of those alone would need 14-16GB, more than this machine
-  // has. See README's "Reading the numbers honestly" for the measured rates.
+  // has. The measured rates are in the comments on each knob above.
   megaAManyFiles: 11000,
   megaAManyFilesLinesEach: 40,
   megaARecursionFamilies: 2100,
@@ -575,6 +575,7 @@ function genHeavyProjectReferences() {
             declaration: true,
             outDir: "dist",
             rootDir: "src",
+            types: [],
           },
           include: ["src/**/*.ts"],
           references: deps,

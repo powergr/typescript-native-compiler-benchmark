@@ -24,6 +24,9 @@ function writeTsconfig(dir, compilerOptions, extra = {}) {
       noEmit: false,
       outDir: "dist",
       rootDir: "src",
+      // TS 5.8 loads every @types package by default, and TS 6+ loads none. Set it so
+      // all compilers check the same files.
+      types: [],
       ...compilerOptions,
     },
     include: ["src/**/*.ts", "src/**/*.tsx"],
